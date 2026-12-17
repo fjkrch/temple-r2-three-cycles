@@ -1,0 +1,13 @@
+f210436e00dd7e71cd399ff22461faaa6db39a499295aebfbcb0ab96a2709ad1
+0–30.5 s then 3–30.5 s twice, two joins
+0 ms PASS
+2.5 ms PASS
+5 ms PASS
+7.5 ms PASS
+10 ms PASS
+jitter seed 5 PASS
+jitter seed 6 PASS
+jitter seed 7 PASS
+jitter seed 8 PASS
+jitter seed 9 PASS
+10/10 survived, threshold 8/10

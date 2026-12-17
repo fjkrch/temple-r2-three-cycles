@@ -1,0 +1,3 @@
+#!/bin/bash
+set -euo pipefail
+exec "$(dirname -- "$(readlink -f -- "$0")")/github3302" repeat "$@"

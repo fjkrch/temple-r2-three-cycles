@@ -1,0 +1,87 @@
+#!/bin/bash
+# Local Round 2 launcher. Motion rehearsals require an explicit --sim.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$(readlink -f -- "$0")")"
+usage() {
+    echo "Simulation: $0 {pose|dance3|dance8|dance} --cli --sim"
+    echo "Offline:    $0 {verify|test|repeat|stress|audit|pipeline}"
+    echo "Read-only:  $0 {check|preflight|dry}  (G1 on eno1)"
+}
+stage=${1:-check}
+if (( $# )); then shift; fi
+mode=offline
+case "$stage" in
+    --help|-h) usage; exit 0 ;;
+    verify) stage=check ;;
+    test|repeat|stress|audit|pipeline) ;;
+    check|preflight|dry) mode=reader ;;
+    pose|dance3|dance8|dance)
+        case "$*" in
+            "--cli --sim"|"--sim --cli") [[ $# == 2 ]] || exit 2; shift 2 ;;
+            ""|--cli) mode=hardware; shift "$#" ;;
+            *) usage; exit 2 ;;
+        esac ;;
+    *) usage; exit 2 ;;
+esac
+if (( $# )); then usage; exit 2; fi
+sha256sum --check --strict --quiet ROUND2.sha256
+sha256sum --check --strict --quiet TEMPLE-ASSETS.sha256
+echo '[R2] Temple VM-I verified | 23 joints | 40 Hz | 1,360 frames | 34 seconds'
+if [[ $mode == hardware ]]; then
+    echo 'STOP. Round 2 physical dance unavailable. Transfer unconfirmed and simulation stress checks failed.' >&2
+    echo 'No robot connection, release, or motor output. Use the simulation explicitly:' >&2
+    echo "  $PWD/github3302 $stage --cli --sim" >&2
+    exit 3
+fi
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+if [[ $stage == pipeline ]]; then
+    # 'test' includes the 1,360-frame baseline replay. Stress deliberately runs last.
+    for part in test repeat audit stress; do
+        echo "=== $part ==="
+        "$PWD/github3302" "$part"
+    done
+    exit 0
+fi
+if [[ $mode == reader ]]; then
+    echo '[READ ONLY] No controller release or motor output.'
+    exec 9>"$HOME/g1-local/.session.lock"
+    flock -n 9 || { echo 'Another G1 session is active.' >&2; exit 75; }
+    if [[ $(cat /sys/class/net/eno1/carrier 2>/dev/null) != 1 ]] ||
+       ! ip -4 route get 192.168.123.161 | grep -q '^192\.168\.123\.161 dev eno1 '; then
+        echo 'STOP. The dedicated G1 link and route on eno1 are required.' >&2
+        exit 1
+    fi
+    exec "$HOME/Downloads/miniforge3/envs/g1/bin/python" -IBu "$PWD/reader.py" "$stage"
+fi
+echo '[SIMULATION ONLY] Virtual G1. No network connection or motor output.'
+v="$HOME/.cache/temple-unitree-20261217"
+kit="$PWD/../temple-17/Temple-R2"
+mounts=()
+for name in policy.onnx interface.json baseline.npz; do
+    mounts+=(--ro-bind "$kit/$name" "/run-r2/assets/$name")
+done
+for name in main.py github_street.py street_policy.py fullbody_control.py stress.py contacts.py virtual_g1.py compare.py ASSETS.sha256; do
+    mounts+=(--ro-bind "$PWD/$name" "/run-r2/$name")
+done
+if [[ $stage == audit ]]; then
+    # The SDK needs Python 3.10. Only this offline test sees the R1 reference.
+    v="$HOME/Downloads/miniforge3/envs/g1"
+    mounts+=(--symlink /run-r2/assets /temple-17/Temple-R2)
+    reference="$PWD/../../R1/g1-hackathon-deploy/scripts/street_hw_runner.py"
+    cmp "$kit/interface.json" "$PWD/../../R1/street-3302/interface.json"
+    mounts+=(--ro-bind "$reference" /run-r2/r1_reference.py
+             --ro-bind "$PWD/../../sdk/unitree_sdk2py" /run-r2/unitree_sdk2py)
+    for name in reader.py official_g1.py test_round2.py audit.py; do
+        mounts+=(--ro-bind "$PWD/$name" "/run-r2/$name")
+    done
+fi
+runtime=()
+base=$(dirname "$(dirname "$(readlink -f "$v/bin/python")")")
+if [[ "$base" != "$v" ]]; then runtime+=(--ro-bind "$base" "$base"); fi
+trap '' INT
+exec bwrap --unshare-all --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin \
+    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
+    --dev /dev --proc /proc --tmpfs /tmp "${runtime[@]}" --ro-bind "$v" "$v" \
+    --ro-bind "$PWD/robot" /run-r2/assets/robot "${mounts[@]}" --setenv HOME /tmp \
+    --chdir /tmp "$v/bin/python" -IBu /run-r2/main.py "$stage"

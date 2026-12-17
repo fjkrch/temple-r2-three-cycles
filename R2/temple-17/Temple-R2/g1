@@ -1,0 +1,18 @@
+#!/bin/bash
+# Temple R2 shorthand. Motion words here always select isolated simulation.
+set -euo pipefail
+here=$(dirname -- "$(readlink -f -- "$0")")
+runner="$here/../../g1-local2/github3302"
+if (( $# == 0 )); then set -- dance --cli; fi
+case "$1" in
+    pose|dance3|dance8|dance)
+        if [[ $# == 2 && $2 == --cli ]]; then
+            exec "$runner" "$1" --cli --sim
+        fi ;;
+    check|preflight|dry|verify|test|repeat|stress|audit|pipeline)
+        if (( $# == 1 )); then exec "$runner" "$1"; fi ;;
+esac
+echo 'Simulation: g1 {pose|dance3|dance8|dance} --cli' >&2
+echo 'Offline: g1 {verify|test|repeat|audit|stress|pipeline}' >&2
+echo 'Read-only: g1 {check|preflight|dry}. Physical motion is unavailable.' >&2
+[[ $# == 1 && ( $1 == --help || $1 == -h ) ]] || exit 2

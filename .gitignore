@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.log
+logs/
+evidence/
+.env*
+.session.lock
+
+# Local policy weights
+*.[oO][nN][nN][xX]
+*.onnx.data

@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$(readlink -f -- "$0")")"
+[[ ( $# == 2 || ( $# == 3 && $3 == --organizer ) || ( ( $# == 4 || ( $# == 5 && $5 == --intro ) ) && $3 == --organizer && $4 == --loop ) ) && $1 == dance && $2 == --cli ]] || { echo "Usage: ./temple-real dance --cli [--organizer [--loop [--intro]]]" >&2; exit 2; }
+exec 9>"$HOME/g1-local/.session.lock"
+flock -n 9 || { echo 'Another G1 session is active.' >&2; exit 75; }
+[[ $(cat /sys/class/net/eno1/carrier 2>/dev/null) == 1 ]] &&
+    ip -4 route get 192.168.123.161 | grep -q '^192\.168\.123\.161 dev eno1 ' ||
+    { echo 'G1 link and direct route required on eno1.' >&2; exit 1; }
+(cd g1-local2 && sha256sum --strict --quiet -c ROUND2.sha256 && sha256sum --strict --quiet -c TEMPLE-ASSETS.sha256)
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+exec "$HOME/Downloads/miniforge3/envs/g1/bin/python" -IBu "$PWD/temple_real.py" "$@"
