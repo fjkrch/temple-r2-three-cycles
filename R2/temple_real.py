@@ -18,6 +18,7 @@ import github_street as loop
 import organizer_loop as segment
 import official_g1 as sdk
 import street_hw_runner as transport
+from unitree_sdk2py.g1.loco.g1_loco_client import LocoClient
 from unitree_sdk2py.core.channel import ChannelPublisher
 from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_
 
@@ -30,6 +31,72 @@ def controller_name(switcher):
     require(code == 0 and isinstance(mode, dict) and isinstance(mode.get("name"), str),
             f"Could not read Unitree controller ({code})")
     return mode["name"]
+
+
+def confirm(text, word):
+    check_terminal()
+    termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    print(text)
+    require(input(f"Type {word} to confirm, or Enter to cancel > ").strip() == word, "Cancelled")
+
+
+def prepare_cli(switcher, sensors):
+    """Only the operator can release the stock controller, once, from damping."""
+    check_terminal()
+    name = controller_name(switcher)
+    if name == "":
+        return
+    require(name == "ai", f"Unexpected controller {name!r}")
+    loco = LocoClient()
+    loco.SetTimeout(1.5)
+    loco.Init()
+
+    def read_fsm():
+        require(controller_name(switcher) == "ai", "Controller changed during handoff")
+        code, fsm = loco.GetFsmId()
+        require(code == 0 and type(fsm) is int, "Cannot verify Unitree FSM")
+        return fsm
+
+    def verify_damping(*, allow_zero=False):
+        fsm = read_fsm()
+        if fsm == 0 and allow_zero:
+            sensors.get(neutral=True)
+            confirm("Zero torque. DAMP changes motor state. Confirm full hoist support, "
+                    "feet clear, trained operator ready and everyone 2 m clear.", "DAMP")
+            sdk.settled(sensors)
+            require(read_fsm() == 0, "FSM changed before damping")
+            sensors.get(neutral=True)
+            require(loco.SetFsmId(1) == 0, "Damping request failed")
+            deadline = time.monotonic() + 6
+            while time.monotonic() < deadline:
+                time.sleep(.1)
+                sensors.get(neutral=True)
+                fsm = read_fsm()
+                if fsm != 0:
+                    break
+        require(fsm == 1, f"Unitree FSM {fsm}. Release requires supported damping (FSM 1)")
+        sensors.get(neutral=True)
+
+    verify_damping(allow_zero=True)
+    confirm("Unitree reports damping. RELEASE disables its motion controller. "
+                "Only proceed with the hoist supporting the full weight, both feet clear, "
+                "a trained remote operator ready and everyone 2 m clear. "
+                "The G1 can go limp. Exiting will not restore balance.", "RELEASE")
+    sdk.settled(sensors)
+    verify_damping()
+    print("Requesting release once. Keep the hoist supporting the G1.")
+    result, _ = switcher.ReleaseMode()
+    require(result == 0, f"Unitree release returned {result}. Actual mode unconfirmed")
+    until = time.monotonic() + 5.
+    while time.monotonic() < until:
+        require(not sensors.stop, "Remote Select pressed")
+        name = controller_name(switcher)
+        if name == "":
+            print("Unitree reports no active controller. Verify physical support before moving.")
+            return
+        require(name == "ai", f"Unexpected controller {name!r}")
+        time.sleep(.2)
+    raise RuntimeError("Release unconfirmed. No retry. No joint targets sent")
 
 
 def check_controller(switcher):
@@ -294,17 +361,20 @@ def cli_dances(repo, policy, sensors, robot, stopping, entry, seconds, looping=F
 
 
 def main():
-    intro = sys.argv[1:] == ["dance", "--cli", "--organizer", "--loop", "--intro"]
-    looping = intro or sys.argv[1:] == ["dance", "--cli", "--organizer", "--loop"]
-    organizer = looping or sys.argv[1:] == ["dance", "--cli", "--organizer"]
-    require(organizer or sys.argv[1:] == ["dance", "--cli"],
-            "Use ./temple-real dance --cli [--organizer [--loop [--intro]]]")
+    import organizer_policy
+    args = sys.argv[1:]
+    models = {"--"+name: name for name in organizer_policy.HASHES}
+    model = models.get(args[2]) if len(args) >= 3 else None
+    intro = bool(model and args[3:] == ["--loop", "--intro"])
+    looping = intro or args[2:] == ["--organizer", "--loop"]
+    require(args[:2] == ["dance", "--cli"] and
+            (len(args) == 2 or args[2:] == ["--organizer"] or looping),
+            "Use ./temple-real dance --cli --MODEL --loop --intro")
     check_terminal()
-    if organizer:
-        import organizer_policy
-        p = organizer_policy.load()
-        digest = organizer_policy.SHA256
-        print("Organizer Smooth Technical 20261217", digest)
+    if model:
+        p = organizer_policy.load(model)
+        digest = organizer_policy.HASHES[model]
+        print("Selected R2 policy", model, digest)
     else:
         p = policy.Policy(policy.PACKAGE)
         digest = policy.POLICY_SHA256
@@ -318,6 +388,7 @@ def main():
         switcher = sdk.MotionSwitcherClient()
         switcher.SetTimeout(1.5)
         switcher.Init()
+        prepare_cli(switcher, sensors)
         check_idle(switcher, sensors)
         print("REAL Temple R2. No automatic controller release or restoration.")
         print("Trained crew only. Confirm debug mode, full hoist support, feet clear,")

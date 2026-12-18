@@ -8,7 +8,7 @@
 | 2 | 3–30.5 s | 30.5–58 s |
 | 3 | 3–30.5 s | 58–85.5 s |
 
-**No ONNX weights are included or downloaded.** You need your own matching Organizer export for simulation. The live launcher also checks the original Temple export. Without these files you can still review the [loop code](R2/organizer_loop.py) and [recorded simulation results](R2/organizer/intro.log).
+**No ONNX weights are included or downloaded.** You need your own matching export for simulation. The live launcher also checks the original Temple export. Without these files you can still review the [loop code](R2/organizer_loop.py) and [recorded simulation results](R2/organizer/intro.log).
 
 ## 1. Download the snapshot
 
@@ -21,6 +21,8 @@ cd temple-r2-three-cycles-main/R2
 ```
 
 ## 2. Add your private files locally
+
+The examples use Organizer. For GSF, BEARHUSS or RoboticsIsGoodForYou, see [team flags and file paths](DEPLOY.md#choose-a-policy).
 
 Copy each file to the indicated path relative to R2. Keep both directories separate, since both files must be named policy.onnx.
 
@@ -46,7 +48,7 @@ python -m pip install numpy==2.2.6 onnxruntime==1.23.2 mujoco==3.17.0
 python -IBu organizer_gate.py --loop --intro
 ```
 
-The recorded run survived 10 of 10 trials with 0–10 ms simulated sensor delay. The threshold was 8 of 10. The simulation covers two joins. It does not verify hardware, real-time delivery or recovery after the third cycle.
+The recorded Organizer run survived 10 of 10 trials with 0–10 ms simulated sensor delay. The threshold was 8 of 10. The simulation covers two joins. It does not verify hardware, real-time delivery or recovery after the third cycle.
 
 ## 4. Live operation for trained crews
 

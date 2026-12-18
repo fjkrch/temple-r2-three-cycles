@@ -2,7 +2,12 @@
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "$(readlink -f -- "$0")")"
-[[ ( $# == 2 || ( $# == 3 && $3 == --organizer ) || ( ( $# == 4 || ( $# == 5 && $5 == --intro ) ) && $3 == --organizer && $4 == --loop ) ) && $1 == dance && $2 == --cli ]] || { echo "Usage: ./temple-real dance --cli [--organizer [--loop [--intro]]]" >&2; exit 2; }
+if [[ $# == 5 && ( $3 == --gsf || $3 == --bearhuss || $3 == --robotics || $3 == --bearhuss-0[123] || $3 == --robotics-0[123] ) ]]; then
+    [[ $1 == dance && $2 == --cli && $4 == --loop && $5 == --intro ]] ||
+        { echo "Use ./temple-real dance --cli $3 --loop --intro" >&2; exit 2; }
+else
+    [[ ( $# == 2 || ( $# == 3 && $3 == --organizer ) || ( ( $# == 4 || ( $# == 5 && $5 == --intro ) ) && $3 == --organizer && $4 == --loop ) ) && $1 == dance && $2 == --cli ]] || { echo "Usage: ./temple-real dance --cli [--organizer [--loop [--intro]]]" >&2; exit 2; }
+fi
 exec 9>"$HOME/g1-local/.session.lock"
 flock -n 9 || { echo 'Another G1 session is active.' >&2; exit 75; }
 [[ $(cat /sys/class/net/eno1/carrier 2>/dev/null) == 1 ]] &&

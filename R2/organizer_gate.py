@@ -48,8 +48,12 @@ def trial(p, seed, looping=False, intro=False):
     return 1
 
 if __name__ == "__main__":
-    p = organizer_policy.load()
-    print(organizer_policy.SHA256)
+    flags = {"--"+key: key for key in organizer_policy.HASHES}
+    name = flags[sys.argv.pop(1)] if len(sys.argv)>1 and sys.argv[1] in flags else "organizer"
+    if sys.argv[1:] not in ([], ["--loop"], ["--loop", "--intro"]):
+        sys.exit("Unknown model or loop arguments")
+    p = organizer_policy.load(name)
+    print(name, organizer_policy.HASHES[name])
     intro = sys.argv[1:] == ["--loop", "--intro"]
     looping = intro or sys.argv[1:] == ["--loop"]
     if intro:
